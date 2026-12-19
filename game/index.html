@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>暮色纸鸢 · Dusk Kite</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #1b1e33; }
+  body {
+    font-family: Georgia, "Times New Roman", "Songti SC", "STSong", "SimSun", serif;
+    color: #f5efe2;
+    -webkit-user-select: none; user-select: none;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+
+  .hud { position: absolute; pointer-events: none; text-shadow: 0 1px 12px rgba(10,10,30,.45); z-index: 3; }
+  #hud-title { top: 26px; left: 34px; }
+  #hud-title .cn { font-size: 26px; letter-spacing: .42em; font-weight: 400; }
+  #hud-title .en { margin-top: 5px; font-size: 11px; letter-spacing: .52em; text-transform: uppercase; opacity: .72; font-style: italic; }
+  #hud-title .rule { margin-top: 12px; width: 54px; height: 1px; background: rgba(245,239,226,.55); }
+  #hud-title .phase { margin-top: 9px; font-size: 12px; letter-spacing: .34em; opacity: .8; }
+
+  #hud-stats { top: 26px; right: 34px; text-align: right; display: flex; gap: 34px; }
+  .stat .v { font-size: 27px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat .k { margin-top: 6px; font-size: 11px; letter-spacing: .4em; opacity: .72; }
+  #stat-combo .v { color: #ffd98a; }
+  #stat-combo.hot .v { color: #ffb84d; }
+
+  #hud-hull { right: 34px; bottom: 30px; text-align: right; }
+  #hud-hull .k { font-size: 11px; letter-spacing: .4em; opacity: .72; margin-bottom: 8px; }
+  #hull-pips { display: flex; gap: 10px; justify-content: flex-end; }
+  .pip {
+    width: 15px; height: 15px; transform: rotate(45deg);
+    border: 1px solid rgba(245,239,226,.85);
+    background: #e8e0cc;
+    transition: background .35s, opacity .35s, transform .35s;
+  }
+  .pip.lost { background: transparent; opacity: .28; transform: rotate(45deg) scale(.78); }
+
+  #hud-help { left: 34px; bottom: 30px; font-size: 12px; letter-spacing: .18em; line-height: 2; opacity: .78; }
+  #hud-help b { font-weight: 400; color: #ffd98a; }
+  #wind-note {
+    left: 50%; top: 15%; transform: translateX(-50%);
+    font-size: 19px; letter-spacing: .55em; text-indent: .55em; text-align: center;
+    opacity: 0; transition: opacity .45s; white-space: nowrap;
+  }
+  #wind-note.show { opacity: .95; }
+  #wind-note .sub { display: block; margin-top: 8px; font-size: 11px; letter-spacing: .4em; opacity: .7; }
+
+  .overlay {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 42%, rgba(16,16,38,.06), rgba(12,12,30,.38) 78%);
+    transition: opacity .6s;
+  }
+  .overlay.hidden { display: none; }
+  .overlay .seal {
+    width: 34px; height: 34px; border-radius: 4px; background: #c8402a;
+    color: #fdf6e9; display: grid; place-items: center;
+    font-size: 19px; letter-spacing: 0; margin-bottom: 30px;
+    box-shadow: 0 4px 22px rgba(200,64,42,.45); transform: rotate(-3deg);
+  }
+  .overlay h1 { font-size: clamp(40px, 7vw, 68px); font-weight: 400; letter-spacing: .34em; text-indent: .34em; }
+  .overlay .en { margin-top: 14px; font-size: 13px; letter-spacing: .62em; text-indent: .62em; text-transform: uppercase; font-style: italic; opacity: .8; }
+  .overlay .line { margin: 34px 0 26px; width: 72px; height: 1px; background: rgba(245,239,226,.6); }
+  .overlay p { font-size: 15px; letter-spacing: .22em; line-height: 2.15; opacity: .92; max-width: 620px; }
+  .overlay p .gold { color: #ffd98a; }
+  .overlay p .dim { color: #aab4d8; }
+  .overlay .score-big { font-size: clamp(46px, 8vw, 76px); letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+  .overlay .score-lab { font-size: 11px; letter-spacing: .5em; text-indent: .5em; opacity: .72; margin-bottom: 10px; }
+  .overlay .tally { margin-top: 18px; font-size: 14px; letter-spacing: .3em; opacity: .88; line-height: 2.1; }
+  .btn {
+    margin-top: 40px; pointer-events: auto; cursor: pointer;
+    font-family: inherit; font-size: 16px; letter-spacing: .5em; text-indent: .5em;
+    color: #f5efe2; background: rgba(245,239,226,.07);
+    border: 1px solid rgba(245,239,226,.65); border-radius: 999px;
+    padding: 15px 46px 15px 40px; min-height: 52px;
+    transition: background .3s, border-color .3s, transform .3s;
+  }
+  .btn:hover, .btn:focus-visible { background: rgba(245,239,226,.18); border-color: #ffd98a; outline: none; }
+  .btn:active { transform: scale(.97); }
+  .overlay .keys { margin-top: 26px; font-size: 12px; letter-spacing: .26em; opacity: .68; line-height: 2; }
+
+  #paused-note {
+    position: absolute; inset: 0; z-index: 4; display: grid; place-items: center;
+    font-size: 22px; letter-spacing: .6em; text-indent: .6em; pointer-events: none;
+    opacity: 0; transition: opacity .35s; text-shadow: 0 2px 18px rgba(10,10,30,.6);
+  }
+  #paused-note.show { opacity: 1; }
+
+  @media (max-width: 720px) {
+    #hud-title { top: 16px; left: 18px; }
+    #hud-title .cn { font-size: 16px; letter-spacing: .3em; }
+    #hud-title .en, #hud-title .rule { display: none; }
+    #hud-title .phase { margin-top: 6px; font-size: 11px; }
+    #hud-stats { top: 16px; right: 18px; gap: 14px; }
+    .stat .v { font-size: 17px; }
+    .stat .k { font-size: 10px; letter-spacing: .14em; }
+    #hud-help { display: none; }
+    #hud-hull { right: 18px; bottom: 20px; }
+    .overlay p { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" aria-label="暮色纸鸢飞行游戏画布"></canvas>
+
+  <div class="hud" id="hud-title">
+    <div class="cn">暮色纸鸢</div>
+    <div class="en">Dusk Kite</div>
+    <div class="rule"></div>
+    <div class="phase" id="phase-label">黄 昏</div>
+  </div>
+
+  <div class="hud" id="hud-stats">
+    <div class="stat"><div class="v" id="v-score">0</div><div class="k">分 数</div></div>
+    <div class="stat"><div class="v" id="v-dist">0</div><div class="k">距 离 · 米</div></div>
+    <div class="stat"><div class="v" id="v-light">0</div><div class="k">光 点</div></div>
+    <div class="stat" id="stat-combo"><div class="v" id="v-combo">—</div><div class="k">连 环</div></div>
+  </div>
+
+  <div class="hud" id="hud-help">
+    <div><b>鼠标</b> 引航 · <b>方向键 / WASD</b> 亦可</div>
+    <div><b>空格</b> 暂停 · <b>M</b> 静音</div>
+  </div>
+
+  <div class="hud" id="hud-hull">
+    <div class="k">机 体</div>
+    <div id="hull-pips"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+  </div>
+
+  <div class="hud" id="wind-note"><span id="wind-text">风起 · 上托</span><span class="sub" id="wind-sub">顺 势 而 上</span></div>
+  <div id="paused-note">暂 停</div>
+
+  <div class="overlay" id="ov-start">
+    <div class="seal">鸢</div>
+    <h1>暮色纸鸢</h1>
+    <div class="en">Dusk Kite</div>
+    <div class="line"></div>
+    <p>一只纸飞机，穿过一整天的天色。<br>
+    穿 <span class="gold">金环</span> 得分、续连环；拾 <span class="gold">光点</span> 添分；<br>
+    避开 <span class="dim">乌云</span> —— 机体只有三格。<br>
+    风阵将至时，天上会有字提醒你。</p>
+    <button class="btn" id="btn-start" type="button">起 飞</button>
+    <div class="keys">鼠标引航 · 方向键 / WASD 亦可 · 空格暂停 · M 静音</div>
+  </div>
+
+  <div class="overlay hidden" id="ov-end">
+    <div class="seal">落</div>
+    <div class="score-lab">本 次 得 分</div>
+    <div class="score-big" id="end-score">0</div>
+    <div class="tally" id="end-tally"></div>
+    <button class="btn" id="btn-again" type="button">再 飞 一 次</button>
+    <div class="keys">或按空格重新起飞</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- 基础 ---------- */
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var $ = function (id) { return document.getElementById(id); };
+  var elScore = $("v-score"), elDist = $("v-dist"), elLight = $("v-light"),
+      elCombo = $("v-combo"), elComboBox = $("stat-combo"),
+      elPhase = $("phase-label"), elWind = $("wind-note"),
+      elWindText = $("wind-text"), elWindSub = $("wind-sub"),
+      elPaused = $("paused-note"),
+      ovStart = $("ov-start"), ovEnd = $("ov-end"),
+      pips = Array.prototype.slice.call(document.querySelectorAll("#hull-pips .pip"));
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  /* 颜色插值：[r,g,b] */
+  function mixc(c1, c2, t) {
+    return [Math.round(lerp(c1[0], c2[0], t)),
+            Math.round(lerp(c1[1], c2[1], t)),
+            Math.round(lerp(c1[2], c2[2], t))];
+  }
+  function css(c, a) {
+    return a === undefined
+      ? "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"
+      : "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+  }
+
+  /* ---------- 昼夜循环：黎明 → 正午 → 黄昏 → 夜幕 ---------- */
+  /* 每站：天顶 / 中空 / 地平 / 山峦基色 / 星光强度 / 名称 */
+  var PHASES = [
+    { name: "黎 明", top: [ 96,116,168], mid: [232,168,150], hor: [250,205,160], mtn: [ 92, 96,130], stars: 0.15 },
+    { name: "正 午", top: [ 74,140,205], mid: [150,195,232], hor: [226,240,246], mtn: [ 86,118,140], stars: 0.0  },
+    { name: "黄 昏", top: [ 58, 62,118], mid: [196,110,110], hor: [252,178,102], mtn: [ 62, 56, 92], stars: 0.25 },
+    { name: "夜 幕", top: [ 12, 16, 44], mid: [ 34, 40, 82], hor: [ 78, 72,118], mtn: [ 22, 26, 52], stars: 1.0  }
+  ];
+  var CYCLE = 96; /* 一整天 96 秒 */
+  var dayT = 0.52; /* 从黄昏起飞 */
+
+  function skyAt(t) {
+    var seg = t * 4, i = Math.floor(seg) % 4, f = seg - Math.floor(seg);
+    f = f * f * (3 - 2 * f); /* smoothstep */
+    var A = PHASES[i], B = PHASES[(i + 1) % 4];
+    return {
+      top: mixc(A.top, B.top, f), mid: mixc(A.mid, B.mid, f),
+      hor: mixc(A.hor, B.hor, f), mtn: mixc(A.mtn, B.mtn, f),
+      stars: lerp(A.stars, B.stars, f),
+      name: f < 0.5 ? A.name : B.name
+    };
+  }
+
+  /* 星星（固定种子感：预生成） */
+  var stars = [];
+  for (var si = 0; si < 170; si++) {
+    stars.push({ x: Math.random(), y: Math.random() * 0.72, r: rand(0.6, 1.9), tw: rand(0, Math.PI * 2) });
+  }
+
+  /* ---------- 音效：WebAudio 生成，零外部资源 ---------- */
+  var audio = { ctx: null, master: null, muted: false };
+  function initAudio() {
+    if (audio.ctx) { if (audio.ctx.state === "suspended") audio.ctx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio.ctx = new AC();
+    audio.master = audio.ctx.createGain();
+    audio.master.gain.value = 0.5;
+    audio.master.connect(audio.ctx.destination);
+  }
+  function tone(freq, dur, type, vol, slideTo, delay) {
+    if (!audio.ctx || audio.muted) return;
+    var t0 = audio.ctx.currentTime + (delay || 0);
+    var o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol || 0.16, t0 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audio.master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  var PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+  function sfxRing(combo) {
+    var f = PENTA[Math.min(combo - 1, PENTA.length - 1)];
+    tone(f, 0.55, "sine", 0.18);
+    tone(f * 2, 0.35, "sine", 0.06);
+  }
+  function sfxOrb() { tone(1567.98, 0.28, "sine", 0.07); tone(2093, 0.2, "sine", 0.04, null, 0.04); }
+  function sfxHit() {
+    tone(140, 0.4, "triangle", 0.3, 55);
+    tone(72, 0.5, "sine", 0.32, 40);
+  }
+  function sfxWind(up) { tone(up ? 320 : 520, 1.1, "sine", 0.045, up ? 640 : 260); }
+  function sfxOver() {
+    tone(659.25, 0.5, "sine", 0.14);
+    tone(523.25, 0.6, "sine", 0.14, null, 0.22);
+    tone(392.0, 1.0, "sine", 0.14, null, 0.48);
+  }
+
+  /* ---------- 游戏状态 ---------- */
+  var state = "ready"; /* ready | playing | paused | over */
+  var plane, rings, orbs, clouds, bursts, streaks, trail;
+  var score, light, combo, bestCombo, hull, distPx, speed, shake, invuln, timeAlive;
+  var spawnRingIn, spawnOrbIn, spawnCloudIn;
+  var wind = { phase: "calm", dir: 1, timer: 9, force: 0 }; /* calm|warn|blow */
+  var mouse = { x: 0, y: 0, active: false, seen: false };
+  var keys = {};
+
+  function reset() {
+    plane = { x: W * 0.28, y: H * 0.46, vx: 0, vy: 0, tilt: 0 };
+    rings = []; orbs = []; clouds = []; bursts = []; streaks = []; trail = [];
+    score = 0; light = 0; combo = 0; bestCombo = 0; hull = 3;
+    distPx = 0; speed = 265; shake = 0; invuln = 0; timeAlive = 0;
+    spawnRingIn = 1.1; spawnOrbIn = 2.6; spawnCloudIn = 4.2;
+    wind = { phase: "calm", dir: 1, timer: rand(9, 13), force: 0 };
+    dayT = 0.52;
+    mouse.active = false;
+    syncHud(true);
+    elWind.classList.remove("show");
+  }
+
+  var lastHud = {};
+  function syncHud(force) {
+    var d = Math.floor(distPx / 50);
+    if (force || lastHud.s !== score) { elScore.textContent = score; lastHud.s = score; }
+    if (force || lastHud.d !== d) { elDist.textContent = d; lastHud.d = d; }
+    if (force || lastHud.l !== light) { elLight.textContent = light; lastHud.l = light; }
+    if (force || lastHud.c !== combo) {
+      elCombo.textContent = combo > 0 ? "×" + combo : "—";
+      elComboBox.classList.toggle("hot", combo >= 4);
+      lastHud.c = combo;
+    }
+    if (force || lastHud.h !== hull) {
+      pips.forEach(function (p, i) { p.classList.toggle("lost", i >= hull); });
+      lastHud.h = hull;
+    }
+  }
+
+  /* ---------- 生成 ---------- */
+  function spawnRing() {
+    var r = rand(46, 64);
+    rings.push({
+      x: W + 90, y: rand(H * 0.18, H * 0.72), r: r,
+      judged: false, passed: false, fade: 1, pulse: rand(0, Math.PI * 2)
+    });
+  }
+  function spawnOrbs() {
+    var n = 5, baseY = rand(H * 0.2, H * 0.68), arc = rand(-70, 70);
+    for (var i = 0; i < n; i++) {
+      var t = i / (n - 1);
+      orbs.push({
+        x: W + 70 + i * 52,
+        y: baseY + Math.sin(t * Math.PI) * arc,
+        r: 7, got: false, tw: rand(0, Math.PI * 2)
+      });
+    }
+  }
+  function spawnCloud() {
+    var blobs = [], n = 5 + Math.floor(Math.random() * 3);
+    for (var i = 0; i < n; i++) {
+      blobs.push({ dx: (i - (n - 1) / 2) * rand(26, 36), dy: rand(-13, 13), r: rand(24, 44) });
+    }
+    clouds.push({
+      x: W + 160, y: rand(H * 0.14, H * 0.74),
+      vx: rand(14, 42), blobs: blobs, seed: rand(0, 100)
+    });
+  }
+  function burst(x, y, color, n, spd) {
+    for (var i = 0; i < n; i++) {
+      var a = rand(0, Math.PI * 2), s = rand(spd * 0.25, spd);
+      bursts.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 24,
+                    life: 1, decay: rand(0.9, 1.7), r: rand(1.4, 3.4), color: color });
+    }
+  }
+
+  /* ---------- 更新 ---------- */
+  function update(dt) {
+    timeAlive += dt;
+    dayT = (dayT + dt / CYCLE) % 1;
+    speed = Math.min(265 + distPx / 50 * 0.55, 620); /* 速度随距离提升 */
+    distPx += speed * dt;
+    if (invuln > 0) invuln -= dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 26);
+
+    /* 风阵：平静 → 预警(文字) → 吹拂 */
+    wind.timer -= dt;
+    if (wind.phase === "calm" && wind.timer <= 0) {
+      wind.phase = "warn"; wind.timer = 2.1;
+      wind.dir = Math.random() < 0.5 ? -1 : 1; /* -1 上托, +1 下压 */
+      elWindText.textContent = wind.dir < 0 ? "风起 · 上托" : "风落 · 下压";
+      elWindSub.textContent = wind.dir < 0 ? "顺 势 而 上" : "压 住 机 头";
+      elWind.classList.add("show");
+      sfxWind(wind.dir < 0);
+    } else if (wind.phase === "warn" && wind.timer <= 0) {
+      wind.phase = "blow"; wind.timer = rand(2.6, 3.6);
+    } else if (wind.phase === "blow" && wind.timer <= 0) {
+      wind.phase = "calm"; wind.timer = rand(9, 15);
+      elWind.classList.remove("show");
+    }
+    var targetForce = wind.phase === "blow" ? wind.dir * 560 : 0;
+    wind.force = lerp(wind.force, targetForce, 1 - Math.pow(0.02, dt));
+    if (wind.phase === "blow" && Math.random() < 0.75) {
+      streaks.push({ x: rand(0, W), y: wind.dir < 0 ? H + 20 : -20,
+                     vy: wind.dir * rand(380, 620), life: 1 });
+    }
+
+    /* 引航：鼠标优先，键盘叠加 */
+    var ax = 0, ay = 0;
+    if (mouse.active) {
+      ax += (mouse.x - plane.x) * 7.5;
+      ay += (mouse.y - plane.y) * 7.5;
+    }
+    var kx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    var ky = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+    if (kx || ky) { mouse.active = false; ax += kx * 2600; ay += ky * 2600; }
+
+    plane.vx += ax * dt;
+    plane.vy += (ay + wind.force) * dt;
+    var damp = Math.pow(0.0018, dt); /* 阻尼 */
+    plane.vx *= damp; plane.vy *= Math.pow(0.004, dt);
+    plane.vx = clamp(plane.vx, -560, 560);
+    plane.vy = clamp(plane.vy, -640, 640);
+    plane.x += plane.vx * dt;
+    plane.y += plane.vy * dt;
+    plane.x = clamp(plane.x, 46, W * 0.72);
+    plane.y = clamp(plane.y, 52, H - 64);
+    plane.tilt = lerp(plane.tilt, clamp(plane.vy * 0.00085, -0.5, 0.55), 1 - Math.pow(0.0001, dt));
+
+    /* 墨迹尾迹 */
+    trail.push({ x: plane.x - 20, y: plane.y + 4, life: 1 });
+    if (trail.length > 90) trail.shift();
+    for (var ti = trail.length - 1; ti >= 0; ti--) {
+      trail[ti].x -= speed * 0.55 * dt;
+      trail[ti].life -= dt * 0.85;
+      if (trail[ti].life <= 0) trail.splice(ti, 1);
+    }
+
+    /* 生成节奏（随速度略加密） */
+    spawnRingIn -= dt; spawnOrbIn -= dt; spawnCloudIn -= dt;
+    if (spawnRingIn <= 0) { spawnRing(); spawnRingIn = rand(2.0, 3.4) * (340 / speed); }
+    if (spawnOrbIn <= 0) { spawnOrbs(); spawnOrbIn = rand(3.4, 5.6); }
+    if (spawnCloudIn <= 0) {
+      spawnCloud();
+      if (distPx / 50 > 650 && Math.random() < 0.45) spawnCloud();
+      spawnCloudIn = rand(2.8, 4.6) * (340 / speed);
+    }
+
+    /* 金环 */
+    for (var i = rings.length - 1; i >= 0; i--) {
+      var rg = rings[i];
+      rg.x -= speed * dt; rg.pulse += dt * 2.4;
+      if (!rg.judged && rg.x <= plane.x) {
+        rg.judged = true;
+        if (Math.abs(plane.y - rg.y) <= rg.r * 0.86) {
+          rg.passed = true;
+          combo += 1; bestCombo = Math.max(bestCombo, combo);
+          var gain = 100 + (combo - 1) * 25;
+          score += gain;
+          burst(rg.x, rg.y, "255,205,110", 26, 210);
+          sfxRing(combo);
+        } else {
+          combo = 0; /* 漏环断连环 */
+        }
+      }
+      if (rg.judged) rg.fade -= dt * 1.6;
+      if (rg.x < -120 || rg.fade <= 0) rings.splice(i, 1);
+    }
+
+    /* 光点 */
+    for (var j = orbs.length - 1; j >= 0; j--) {
+      var ob = orbs[j];
+      ob.x -= speed * dt; ob.tw += dt * 3.2;
+      var dx = ob.x - plane.x, dy = ob.y - plane.y;
+      if (!ob.got && dx * dx + dy * dy < 34 * 34) {
+        ob.got = true; light += 1; score += 15;
+        burst(ob.x, ob.y, "255,236,180", 10, 110);
+        sfxOrb();
+      }
+      if (ob.got || ob.x < -40) orbs.splice(j, 1);
+    }
+
+    /* 乌云 */
+    for (var k = clouds.length - 1; k >= 0; k--) {
+      var cl = clouds[k];
+      cl.x -= (speed + cl.vx) * dt;
+      cl.y += Math.sin(timeAlive * 0.7 + cl.seed) * 7 * dt;
+      if (invuln <= 0) {
+        for (var b = 0; b < cl.blobs.length; b++) {
+          var bl = cl.blobs[b];
+          var cdx = (cl.x + bl.dx) - plane.x, cdy = (cl.y + bl.dy) - plane.y;
+          var rr = bl.r * 0.82 + 13;
+          if (cdx * cdx + cdy * cdy < rr * rr) { hitCloud(cl); break; }
+        }
+      }
+      if (cl.x < -260) clouds.splice(k, 1);
+    }
+
+    /* 粒子与风线 */
+    for (var p = bursts.length - 1; p >= 0; p--) {
+      var pt = bursts[p];
+      pt.x += (pt.vx - speed * 0.35) * dt; pt.y += pt.vy * dt;
+      pt.vy += 130 * dt; pt.life -= pt.decay * dt;
+      if (pt.life <= 0) bursts.splice(p, 1);
+    }
+    for (var s = streaks.length - 1; s >= 0; s--) {
+      streaks[s].y += streaks[s].vy * dt;
+      streaks[s].x -= speed * 0.4 * dt;
+      streaks[s].life -= dt * 0.55;
+      if (streaks[s].life <= 0 || streaks[s].y < -90 || streaks[s].y > H + 90) streaks.splice(s, 1);
+    }
+
+    syncHud(false);
+  }
+
+  function hitCloud(cl) {
+    hull -= 1;
+    combo = 0;
+    invuln = 1.6;         /* 无敌帧 */
+    shake = 13;           /* 震屏 */
+    plane.vy = plane.y < cl.y ? -330 : 330;
+    plane.vx = -190;
+    burst(plane.x, plane.y, "190,196,222", 30, 260);
+    burst(plane.x, plane.y, "200,64,42", 10, 170);
+    sfxHit();
+    syncHud(false);
+    if (hull <= 0) gameOver();
+  }
+
+  function gameOver() {
+    state = "over";
+    sfxOver();
+    elWind.classList.remove("show");
+    $("end-score").textContent = score;
+    $("end-tally").innerHTML =
+      "飞行 " + Math.floor(distPx / 50) + " 米 · 拾光 " + light + " 点<br>" +
+      "最高连环 ×" + Math.max(bestCombo, 0);
+    setTimeout(function () { if (state === "over") ovEnd.classList.remove("hidden"); }, 650);
+  }
+
+  /* ---------- 绘制 ---------- */
+  function ridgeY(x, off, base, amp, seed) {
+    var t = (x + off) * 0.0016 + seed;
+    return base
+      - Math.abs(Math.sin(t * 1.7)) * amp
+      - Math.sin(t * 4.3 + 1.3) * amp * 0.34
+      - Math.sin(t * 9.1 + 4.0) * amp * 0.13;
+  }
+
+  function drawMountains(sky) {
+    var layers = [
+      { par: 0.12, base: H * 0.94, amp: H * 0.30, seed: 11.7, shade: 0.52, alpha: 0.55 },
+      { par: 0.30, base: H * 1.00, amp: H * 0.27, seed: 47.3, shade: 0.34, alpha: 0.8 },
+      { par: 0.58, base: H * 1.06, amp: H * 0.22, seed: 83.9, shade: 0.16, alpha: 1.0 }
+    ];
+    for (var L = 0; L < layers.length; L++) {
+      var ly = layers[L];
+      var col = mixc(sky.mtn, [10, 12, 30], 1 - ly.shade);
+      var off = distPx * ly.par + timeAlive * (state === "playing" ? 0 : 6) * ly.par;
+      ctx.beginPath();
+      ctx.moveTo(-8, H + 8);
+      for (var x = -8; x <= W + 16; x += 14) {
+        ctx.lineTo(x, ridgeY(x, off, ly.base, ly.amp, ly.seed));
+      }
+      ctx.lineTo(W + 8, H + 8);
+      ctx.closePath();
+      ctx.fillStyle = css(col, ly.alpha);
+      ctx.fill();
+      /* 山脊一线微光 */
+      ctx.beginPath();
+      for (var x2 = -8; x2 <= W + 16; x2 += 14) {
+        var y2 = ridgeY(x2, off, ly.base, ly.amp, ly.seed);
+        if (x2 === -8) ctx.moveTo(x2, y2); else ctx.lineTo(x2, y2);
+      }
+      ctx.strokeStyle = css(mixc(sky.hor, [255, 255, 255], 0.25), 0.16 + L * 0.05);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  function drawSunMoon(sky) {
+    /* 日月沿弧线随昼夜交替 */
+    var sunA = dayT * Math.PI * 2 - Math.PI * 0.5; /* 正午在顶 */
+    var cx = W * 0.5, cy = H * 0.92, R = Math.min(W, H) * 0.78;
+    var sx = cx + Math.cos(sunA) * R * 0.78, sy = cy + Math.sin(sunA) * R;
+    if (sy < H * 0.92) {
+      var g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 190);
+      g.addColorStop(0, "rgba(255,214,150,0.55)");
+      g.addColorStop(0.25, "rgba(255,190,120,0.20)");
+      g.addColorStop(1, "rgba(255,190,120,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(sx - 190, sy - 190, 380, 380);
+      ctx.beginPath(); ctx.arc(sx, sy, 34, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,232,190,0.95)"; ctx.fill();
+    }
+    var mx = cx - Math.cos(sunA) * R * 0.78, my = cy - Math.sin(sunA) * R;
+    if (my < H * 0.92 && sky.stars > 0.08) {
+      var mg = ctx.createRadialGradient(mx, my, 0, mx, my, 110);
+      mg.addColorStop(0, "rgba(220,228,255," + (0.34 * sky.stars) + ")");
+      mg.addColorStop(1, "rgba(220,228,255,0)");
+      ctx.fillStyle = mg;
+      ctx.fillRect(mx - 110, my - 110, 220, 220);
+      ctx.beginPath(); ctx.arc(mx, my, 23, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(238,242,255," + (0.55 + 0.45 * sky.stars) + ")"; ctx.fill();
+      ctx.beginPath(); ctx.arc(mx - 9, my - 5, 20, 0, Math.PI * 2);
+      ctx.fillStyle = css(sky.top, 0.55); ctx.fill(); /* 弯月 */
+    }
+  }
+
+  function drawPlane() {
+    var blink = invuln > 0 && Math.floor(timeAlive * 14) % 2 === 0;
+    ctx.save();
+    ctx.translate(plane.x, plane.y);
+    ctx.rotate(plane.tilt);
+    ctx.globalAlpha = blink ? 0.32 : 1;
+    var bob = Math.sin(timeAlive * 2.6) * 1.6;
+    ctx.translate(0, bob);
+
+    /* 影 */
+    ctx.beginPath();
+    ctx.ellipse(-2, 26, 30, 5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(16,16,40,0.18)"; ctx.fill();
+
+    /* 纸飞机：上翼 / 下翼 / 机腹折线 */
+    ctx.beginPath(); /* 上翼 */
+    ctx.moveTo(34, 0); ctx.lineTo(-26, -17); ctx.lineTo(-12, 1); ctx.closePath();
+    ctx.fillStyle = "#fdfaf1"; ctx.fill();
+    ctx.beginPath(); /* 下翼 */
+    ctx.moveTo(34, 0); ctx.lineTo(-12, 1); ctx.lineTo(-22, 15); ctx.closePath();
+    ctx.fillStyle = "#e6dcc4"; ctx.fill();
+    ctx.beginPath(); /* 腹鳍 */
+    ctx.moveTo(34, 0); ctx.lineTo(-12, 1); ctx.lineTo(-4, 9); ctx.closePath();
+    ctx.fillStyle = "#cfc2a4"; ctx.fill();
+    ctx.beginPath(); /* 折线 */
+    ctx.moveTo(34, 0); ctx.lineTo(-12, 1);
+    ctx.strokeStyle = "rgba(120,104,72,0.55)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(34, 0); ctx.lineTo(-26, -17);
+    ctx.strokeStyle = "rgba(120,104,72,0.35)"; ctx.stroke();
+
+    /* 朱红印点 */
+    ctx.beginPath(); ctx.arc(2, -5.5, 4.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#c8402a"; ctx.fill();
+    ctx.beginPath(); ctx.arc(2, -5.5, 4.6, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(150,40,24,0.6)"; ctx.lineWidth = 0.8; ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function draw() {
+    var sky = skyAt(dayT);
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate(rand(-shake, shake) * 0.55, rand(-shake, shake) * 0.55);
+    }
+
+    /* 天空 */
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, css(sky.top));
+    g.addColorStop(0.55, css(sky.mid));
+    g.addColorStop(1, css(sky.hor));
+    ctx.fillStyle = g;
+    ctx.fillRect(-24, -24, W + 48, H + 48);
+
+    /* 星 */
+    if (sky.stars > 0.02) {
+      for (var i = 0; i < stars.length; i++) {
+        var st = stars[i];
+        var a = sky.stars * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(timeAlive * 1.7 + st.tw)));
+        ctx.beginPath();
+        ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(240,244,255," + (a * 0.9) + ")";
+        ctx.fill();
+      }
+    }
+
+    drawSunMoon(sky);
+
+    /* 远云絮（浅色，随天色） */
+    ctx.fillStyle = css(mixc(sky.hor, [255, 255, 255], 0.45), 0.13);
+    for (var c = 0; c < 6; c++) {
+      var cxp = ((c * 397 + 130 - distPx * 0.06) % (W + 460) + W + 460) % (W + 460) - 230;
+      var cyp = H * (0.12 + (c % 3) * 0.13) + Math.sin(c * 7.3) * 16;
+      ctx.beginPath();
+      ctx.ellipse(cxp, cyp, 92, 17, 0, 0, Math.PI * 2);
+      ctx.ellipse(cxp + 58, cyp + 6, 64, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(cxp - 56, cyp + 8, 54, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(cxp + 8, cyp - 11, 52, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawMountains(sky);
+
+    /* 风线 */
+    ctx.lineWidth = 1.4;
+    for (var s = 0; s < streaks.length; s++) {
+      var sk = streaks[s];
+      ctx.beginPath();
+      ctx.moveTo(sk.x, sk.y);
+      ctx.lineTo(sk.x - 14, sk.y - Math.sign(sk.vy) * 52);
+      ctx.strokeStyle = "rgba(245,239,226," + (0.34 * sk.life) + ")";
+      ctx.stroke();
+    }
+
+    /* 金环 */
+    for (var r = 0; r < rings.length; r++) {
+      var rg = rings[r];
+      var pulse = 1 + Math.sin(rg.pulse) * 0.035;
+      var alpha = clamp(rg.fade, 0, 1);
+      ctx.save();
+      ctx.translate(rg.x, rg.y);
+      ctx.scale(0.34, 1); /* 侧视椭圆 */
+      ctx.beginPath(); ctx.arc(0, 0, rg.r * pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255,196,84," + (0.28 * alpha) + ")";
+      ctx.lineWidth = 13; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, rg.r * pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = rg.passed
+        ? "rgba(255,232,170," + alpha + ")"
+        : "rgba(255,205,105," + (0.95 * alpha) + ")";
+      ctx.lineWidth = 4.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, rg.r * pulse - 7, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255,240,205," + (0.5 * alpha) + ")";
+      ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.restore();
+      /* 环心微光 */
+      var rgGlow = ctx.createRadialGradient(rg.x, rg.y, 0, rg.x, rg.y, rg.r);
+      rgGlow.addColorStop(0, "rgba(255,214,130," + (0.13 * alpha) + ")");
+      rgGlow.addColorStop(1, "rgba(255,214,130,0)");
+      ctx.fillStyle = rgGlow;
+      ctx.fillRect(rg.x - rg.r, rg.y - rg.r, rg.r * 2, rg.r * 2);
+    }
+
+    /* 光点 */
+    for (var o = 0; o < orbs.length; o++) {
+      var ob = orbs[o];
+      var tw = 0.75 + 0.25 * Math.sin(ob.tw);
+      var og = ctx.createRadialGradient(ob.x, ob.y, 0, ob.x, ob.y, 26 * tw);
+      og.addColorStop(0, "rgba(255,244,200,0.95)");
+      og.addColorStop(0.3, "rgba(255,224,150,0.45)");
+      og.addColorStop(1, "rgba(255,224,150,0)");
+      ctx.fillStyle = og;
+      ctx.fillRect(ob.x - 28, ob.y - 28, 56, 56);
+      ctx.beginPath(); ctx.arc(ob.x, ob.y, ob.r * 0.62 * tw, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff6da"; ctx.fill();
+    }
+
+    /* 乌云 */
+    for (var k = 0; k < clouds.length; k++) {
+      var cl = clouds[k];
+      for (var b = 0; b < cl.blobs.length; b++) {
+        var bl = cl.blobs[b];
+        var bx = cl.x + bl.dx, by = cl.y + bl.dy;
+        var cg = ctx.createRadialGradient(bx, by - bl.r * 0.35, bl.r * 0.15, bx, by, bl.r);
+        cg.addColorStop(0, "rgba(74,80,112,0.96)");
+        cg.addColorStop(0.72, "rgba(46,50,80,0.97)");
+        cg.addColorStop(1, "rgba(38,42,70,0.92)");
+        ctx.beginPath(); ctx.arc(bx, by, bl.r, 0, Math.PI * 2);
+        ctx.fillStyle = cg; ctx.fill();
+      }
+      /* 云底一抹冷光，标明危险轮廓 */
+      ctx.beginPath();
+      ctx.ellipse(cl.x, cl.y + 26, 74, 10, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(30,34,60,0.35)"; ctx.fill();
+    }
+
+    /* 墨迹尾迹 */
+    if (trail.length > 1) {
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (var t = 1; t < trail.length; t++) {
+        var p0 = trail[t - 1], p1 = trail[t];
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+        ctx.strokeStyle = "rgba(38,36,58," + (0.34 * p1.life) + ")";
+        ctx.lineWidth = 0.6 + 2.6 * p1.life;
+        ctx.stroke();
+      }
+    }
+
+    /* 粒子 */
+    for (var p = 0; p < bursts.length; p++) {
+      var pt = bursts[p];
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * pt.life, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(" + pt.color + "," + clamp(pt.life, 0, 1) + ")";
+      ctx.fill();
+    }
+
+    if (state !== "over" || hull > 0) drawPlane();
+    ctx.restore();
+
+    if (elPhase.textContent !== sky.name) elPhase.textContent = sky.name;
+  }
+
+  /* ---------- 主循环 ---------- */
+  var lastTs = 0, idleT = 0;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (!lastTs) lastTs = ts;
+    var dt = Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+
+    if (state === "playing") {
+      update(dt);
+    } else if (state === "ready" || state === "over") {
+      /* 待机：天色缓流，纸鸢轻浮 */
+      idleT += dt;
+      dayT = (dayT + dt / (CYCLE * 2.6)) % 1;
+      timeAlive += dt;
+      plane.y = H * 0.46 + Math.sin(idleT * 1.15) * 15;
+      plane.x = W * 0.28 + Math.sin(idleT * 0.5) * 12;
+      plane.tilt = Math.sin(idleT * 1.15 + 0.6) * 0.09;
+      trail.push({ x: plane.x - 20, y: plane.y + 4, life: 1 });
+      if (trail.length > 90) trail.shift();
+      for (var i = trail.length - 1; i >= 0; i--) {
+        trail[i].x -= 95 * dt; trail[i].life -= dt * 0.8;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+      for (var p = bursts.length - 1; p >= 0; p--) {
+        var pt = bursts[p];
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 130 * dt;
+        pt.life -= pt.decay * dt;
+        if (pt.life <= 0) bursts.splice(p, 1);
+      }
+      if (shake > 0) shake = Math.max(0, shake - dt * 26);
+    }
+    draw();
+  }
+
+  /* ---------- 输入 ---------- */
+  function startGame() {
+    initAudio();
+    reset();
+    state = "playing";
+    ovStart.classList.add("hidden");
+    ovEnd.classList.add("hidden");
+    elPaused.classList.remove("show");
+    tone(783.99, 0.4, "sine", 0.12);
+    tone(1046.5, 0.5, "sine", 0.1, null, 0.12);
+  }
+  function togglePause() {
+    if (state === "playing") {
+      state = "paused"; elPaused.classList.add("show");
+    } else if (state === "paused") {
+      state = "playing"; elPaused.classList.remove("show");
+    }
+  }
+
+  $("btn-start").addEventListener("click", startGame);
+  $("btn-again").addEventListener("click", startGame);
+
+  canvas.addEventListener("pointermove", function (e) {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    mouse.seen = true;
+    if (state === "playing") mouse.active = true;
+  });
+  canvas.addEventListener("pointerdown", function (e) {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    if (state === "playing") mouse.active = true;
+  });
+  canvas.addEventListener("touchmove", function (e) {
+    if (e.touches.length) {
+      mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY - 70;
+      if (state === "playing") mouse.active = true;
+    }
+    e.preventDefault();
+  }, { passive: false });
+
+  var KEYMAP = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right"
+  };
+  window.addEventListener("keydown", function (e) {
+    if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (state === "ready" || state === "over") startGame();
+      else togglePause();
+    }
+    if (e.code === "KeyP" && !e.repeat) togglePause();
+    if (e.code === "KeyM" && !e.repeat) {
+      audio.muted = !audio.muted;
+      if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.5;
+    }
+    if (e.code === "Enter" && (state === "ready" || state === "over")) startGame();
+  });
+  window.addEventListener("keyup", function (e) {
+    if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false;
+  });
+  window.addEventListener("blur", function () {
+    keys = {};
+    if (state === "playing") togglePause();
+  });
+
+  reset();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
