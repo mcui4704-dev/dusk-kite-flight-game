@@ -1,3 +1,5 @@
+[![make.fun](https://make.fun/badge/best-flight-game-20261219-1200.svg)](https://make.fun/bounty/best-flight-game-20261219-1200) [![make.fun rank](https://make.fun/badge/best-flight-game-20261219-1200/mcui4704-dev/dusk-kite-flight-game/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200) [![make.fun reward](https://make.fun/badge/best-flight-game-20261219-1200/mcui4704-dev/dusk-kite-flight-game/reward.svg)](https://make.fun/bounty/best-flight-game-20261219-1200)
+
 # 暮色纸鸢 · Dusk Kite
 
 原创飞行游戏。单文件 HTML/JS，桌面浏览器打开 `index.html` 即可离线运行，
